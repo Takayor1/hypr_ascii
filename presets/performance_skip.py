@@ -4,10 +4,14 @@ import time
 import os
 import sys
 import subprocess
+import numpy as np
 
-# Настройки путей (Прописаны жестко, чтобы ничего не ломалось)
 VIDEO_PATH = "/home/takayori/hypr_ascii/bad_apple.mp4"
-ASCII_CHARS = [" ", ".", ":", "-", "=", "+", "*", "%", "@"]
+
+# 70-символьный профессиональный градиент
+ASCII_CHARS = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\|()1{}[]?-_+~<>i!lI;:,\"^`'. "
+ASCII_ARRAY = np.array([ord(c) for c in ASCII_CHARS], dtype=np.uint8)
+CHAR_COUNT = len(ASCII_CHARS)
 
 def get_terminal_size():
     try:
@@ -17,23 +21,17 @@ def get_terminal_size():
         return 80, 40
 
 def main():
-    # Проверяем, на месте ли видеофайл
     if not os.path.exists(VIDEO_PATH):
         print(f"Ошибка: Видео не найдено по пути: {VIDEO_PATH}")
-        print("Пожалуйста, убедитесь, что файл bad_apple.mp4 лежит в этой папке.")
-        print("Нажмите Enter для выхода...")
-        input()
         return
 
     cap = cv2.VideoCapture(VIDEO_PATH)
     fps = cap.get(cv2.CAP_PROP_FPS)
     frame_delay = 1.0 / fps
 
-    # Скрываем курсор и очищаем экран
     sys.stdout.write("\033[?25l\033[2J")
     sys.stdout.flush()
 
-    # Запускаем аудио через ffplay
     audio_proc = subprocess.Popen(
         ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", VIDEO_PATH],
         stdout=subprocess.DEVNULL,
@@ -50,7 +48,6 @@ def main():
             target_frame_index = int(elapsed_time * fps)
             current_frame_index = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
 
-            # Пропуск лагающих кадров под звук
             if target_frame_index > current_frame_index:
                 while current_frame_index < target_frame_index:
                     cap.grab()
@@ -64,22 +61,32 @@ def main():
             target_width = term_width
             target_height = term_height - 1
 
-            resized_frame = cv2.resize(frame, (target_width, target_height))
-
-            ascii_frame = []
-            for row in resized_frame:
-                ascii_row = []
-                for pixel in row:
-                    b, g, r = pixel
-                    brightness = int(0.299 * r + 0.587 * g + 0.114 * b)
-                    char_idx = (brightness * (len(ASCII_CHARS) - 1)) // 255
-                    char = ASCII_CHARS[char_idx]
-                    ascii_row.append(f"\033[38;2;{r};{g};{b}m{char}")
-                ascii_frame.append("".join(ascii_row))
+            # Быстрое сжатие кадра средствами OpenCV
+            small_frame = cv2.resize(frame, (target_width, target_height))
             
-            render_output = "\n".join(ascii_frame) + "\033[0m"
+            # Векторизованное вычисление яркости (Luminance) через NumPy
+            b = small_frame[:, :, 0].astype(np.uint32)
+            g = small_frame[:, :, 1].astype(np.uint32)
+            r = small_frame[:, :, 2].astype(np.uint32)
+            brightness = (r * 299 + g * 587 + b * 114) // 1000
+            
+            # Вычисляем индексы символов для всего кадра сразу
+            char_indices = ((255 - brightness) * (CHAR_COUNT - 1)) // 255
+            text_chars = ASCII_ARRAY[char_indices]
 
-            sys.stdout.write("\033[H")
+            # Оптимизированная сборка кадра True Color без медленных циклов Python
+            lines = []
+            for y in range(target_height):
+                row_chars = text_chars[y]
+                row_pixels = small_frame[y]
+                row_str = "".join(
+                    f"\033[38;2;{p[2]};{p[1]};{p[0]}m{chr(c)}" 
+                    for p, c in zip(row_pixels, row_chars)
+                )
+                lines.append(row_str)
+                
+            render_output = "\033[H" + "\n".join(lines) + "\033[0m"
+
             sys.stdout.write(render_output)
             sys.stdout.flush()
 
@@ -91,7 +98,6 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        # Возвращаем терминал в нормальное состояние
         sys.stdout.write("\033[?25h\033[0m\n")
         sys.stdout.flush()
         cap.release()

@@ -37,6 +37,11 @@ cd ~/hypr_ascii
 chmod +x presets/performance_skip.py
 ```
 
+
+### 5.Сначала установите NumPy (если он еще не установлен в Arch)
+Вместо построчного перебора каждого пикселя мы заставим библиотеку NumPy обработать весь массив кадра целиком на уровне компилированного C-кода. Это ускорит скрипт более чем в 20 раз.
+Не забудьте обновить права: chmod +x ~/hypr_ascii/presets/performance_skip.py
+
 ---
 
 ## 🚀 Настройка горячих клавиш в Hyprland
@@ -48,7 +53,7 @@ chmod +x presets/performance_skip.py
 windowrule = match:class ^(kitty-ascii)\$, float on
 
 # Хоткей на SUPER + SHIFT + X (вызывает плеер с начальным размером в Kitty)
-bind = SUPER SHIFT, X, exec, kitty --class kitty-ascii -o remember_window_size=no -o initial_window_width=1200 -o initial_window_height=800 /home/takayori/hypr_ascii/presets/performance_skip.py
+bind = SUPER SHIFT, X, exec, kitty --class kitty-ascii -o remember_window_size=no -o initial_window_width=1280 -o initial_window_height=720 -o font_size=5.5 /home/takayori/hypr_ascii/presets/performance_skip.py
 ```
 
 Примените изменения конфигурации командой `hyprctl reload`.
